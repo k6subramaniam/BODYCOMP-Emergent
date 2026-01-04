@@ -34,7 +34,20 @@ export default function CoachScreen() {
   const [savedPlans, setSavedPlans] = useState<SavedPlan[]>([]);
   const [plansModalVisible, setPlansModalVisible] = useState(false);
   const [savingPlan, setSavingPlan] = useState<string | null>(null);
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
+
+  const copyToClipboard = async (text: string, messageId: string) => {
+    try {
+      await Clipboard.setStringAsync(text);
+      setCopiedMessageId(messageId);
+      // Reset copied state after 2 seconds
+      setTimeout(() => setCopiedMessageId(null), 2000);
+    } catch (error) {
+      console.error('Failed to copy:', error);
+      Alert.alert('Error', 'Failed to copy to clipboard');
+    }
+  };
 
   const fetchHistory = async () => {
     try {
