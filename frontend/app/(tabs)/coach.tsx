@@ -179,9 +179,75 @@ export default function CoachScreen() {
     }
   };
 
+  // Check if message contains a comprehensive plan worth saving
+  const isComprehensivePlan = (content: string): { isPlan: boolean; type: 'workout' | 'nutrition' | 'recovery' | 'general' } => {
+    const lowerContent = content.toLowerCase();
+    
+    // Workout plan detection - needs exercises with sets/reps/rest details
+    const workoutIndicators = [
+      /\d+\s*(sets?|x)\s*\d+\s*(reps?|repetitions?)/i,  // "3 sets x 10 reps" or "3x10"
+      /sets?:\s*\d+/i,                                    // "Sets: 3"
+      /reps?:\s*\d+/i,                                    // "Reps: 10"
+      /rest:\s*\d+\s*(sec|min|seconds?|minutes?)/i,      // "Rest: 60 sec"
+      /(\d+\s*-\s*\d+)\s*reps?/i,                        // "8-12 reps"
+    ];
+    
+    const hasExerciseStructure = (
+      (lowerContent.includes('exercise') || lowerContent.includes('workout')) &&
+      workoutIndicators.some(regex => regex.test(content))
+    );
+    
+    // Check for multiple exercises listed (numbered or bulleted)
+    const exerciseListPattern = /(\d+\.|•|-)\s*[A-Za-z]+.*(sets?|reps?|x\d)/gi;
+    const exerciseMatches = content.match(exerciseListPattern);
+    const hasMultipleExercises = exerciseMatches && exerciseMatches.length >= 2;
+    
+    if (hasExerciseStructure || hasMultipleExercises) {
+      return { isPlan: true, type: 'workout' };
+    }
+    
+    // Nutrition plan detection - needs calories/macros with specific numbers
+    const nutritionIndicators = [
+      /\d+\s*(cal|kcal|calories)/i,                      // "2000 calories"
+      /protein:\s*\d+\s*g/i,                              // "Protein: 150g"
+      /carbs?:\s*\d+\s*g/i,                               // "Carbs: 200g"
+      /fat:\s*\d+\s*g/i,                                  // "Fat: 60g"
+      /\d+g\s*(protein|carbs?|fat)/i,                    // "150g protein"
+      /macros?/i,                                          // mentions macros
+    ];
+    
+    const hasMacroDetails = nutritionIndicators.filter(regex => regex.test(content)).length >= 2;
+    const hasMealStructure = (
+      (lowerContent.includes('meal') || lowerContent.includes('breakfast') || 
+       lowerContent.includes('lunch') || lowerContent.includes('dinner')) &&
+      hasMacroDetails
+    );
+    
+    if (hasMealStructure || (hasMacroDetails && content.length > 300)) {
+      return { isPlan: true, type: 'nutrition' };
+    }
+    
+    // Recovery plan detection - needs specific protocols
+    const recoveryIndicators = [
+      /\d+\s*(hours?|hrs?)\s*(of\s*)?(sleep|rest)/i,     // "8 hours of sleep"
+      /\d+\s*(min|minutes?)\s*(of\s*)?(stretching|foam rolling|mobility)/i,
+      /recovery\s*(day|protocol|routine)/i,
+      /active\s*recovery/i,
+    ];
+    
+    const hasRecoveryDetails = recoveryIndicators.filter(regex => regex.test(content)).length >= 2;
+    
+    if (hasRecoveryDetails && content.length > 200) {
+      return { isPlan: true, type: 'recovery' };
+    }
+    
+    return { isPlan: false, type: 'general' };
+  };
+
   const renderMessage = (message: ChatMessage, index: number) => {
     const isUser = message.role === 'user';
     const isAlreadySaved = savedPlans.some(p => p.source_message_id === message.message_id);
+    const planCheck = !isUser ? isComprehensivePlan(message.content) : { isPlan: false, type: 'general' as const };
     
     return (
       <View key={message.message_id || index} style={styles.messageContainer}>
@@ -196,11 +262,11 @@ export default function CoachScreen() {
           </View>
         </View>
         
-        {/* Save Plan Button for assistant messages */}
-        {!isUser && message.content.length > 100 && (
+        {/* Save Plan Button - only for comprehensive plans */}
+        {!isUser && planCheck.isPlan && (
           <TouchableOpacity
             style={[styles.saveButton, isAlreadySaved && styles.saveButtonSaved]}
-            onPress={() => !isAlreadySaved && handleSavePlan(message)}
+            onPress={() => !isAlreadySaved && handleSavePlan(message, planCheck.type)}
             disabled={isAlreadySaved || savingPlan === message.message_id}
           >
             {savingPlan === message.message_id ? (
@@ -213,7 +279,7 @@ export default function CoachScreen() {
                   color={isAlreadySaved ? colors.success : colors.primary} 
                 />
                 <Text style={[styles.saveButtonText, isAlreadySaved && styles.saveButtonTextSaved]}>
-                  {isAlreadySaved ? 'Saved' : 'Save Plan'}
+                  {isAlreadySaved ? 'Saved' : `Save ${planCheck.type.charAt(0).toUpperCase() + planCheck.type.slice(1)} Plan`}
                 </Text>
               </>
             )}
