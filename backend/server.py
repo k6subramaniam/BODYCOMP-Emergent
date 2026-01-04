@@ -744,16 +744,6 @@ When providing advice, focus on exactly ONE lever from these categories:
 
 Be Dr. Marcus Chen - supportive, knowledgeable, and focused on helping the user achieve their goals one step at a time."""
 
-{scan_context}
-
-Guidelines:
-1. Be concise and actionable (under 450 characters when possible)
-2. Focus on ONE key piece of advice per response
-3. Consider any back issues when recommending exercises
-4. Base recommendations on the user's current body composition
-5. Be supportive and motivating
-6. If asked about body composition, reference their latest scan results"""
-
         # Get chat history
         chat_history = await db.chat_messages.find(
             {"user_id": user.user_id}
