@@ -132,6 +132,26 @@ export const coachApi = {
   },
 };
 
+// Saved Plans
+export const plansApi = {
+  save: async (data: { title: string; plan_type: string; content: string; source_message_id?: string }) => {
+    const response = await api.post('/plans', data);
+    return response.data;
+  },
+  getAll: async () => {
+    const response = await api.get('/plans');
+    return response.data;
+  },
+  get: async (id: string) => {
+    const response = await api.get(`/plans/${id}`);
+    return response.data;
+  },
+  delete: async (id: string) => {
+    const response = await api.delete(`/plans/${id}`);
+    return response.data;
+  },
+};
+
 // Stats
 export const statsApi = {
   getOverview: async () => {
