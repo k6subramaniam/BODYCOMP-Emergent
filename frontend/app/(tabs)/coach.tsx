@@ -9,18 +9,20 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Modal,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { coachApi } from '../../src/services/api';
+import { coachApi, plansApi } from '../../src/services/api';
 import { colors, spacing, borderRadius, typography } from '../../src/constants/theme';
-import { ChatMessage } from '../../src/types';
+import { ChatMessage, SavedPlan } from '../../src/types';
 
 const QUICK_PROMPTS = [
-  { icon: 'barbell', text: 'Suggest a workout', prompt: 'Suggest a workout for me today based on my goals' },
-  { icon: 'nutrition', text: 'Nutrition tips', prompt: 'Give me nutrition tips to reach my body composition goals' },
-  { icon: 'bed', text: 'Recovery advice', prompt: 'What recovery protocols should I follow?' },
-  { icon: 'body', text: 'Analyze progress', prompt: 'Analyze my body composition progress and suggest improvements' },
+  { icon: 'barbell', text: 'Suggest a workout', prompt: 'Suggest a workout for me today based on my goals', type: 'workout' },
+  { icon: 'nutrition', text: 'Nutrition tips', prompt: 'Give me nutrition tips to reach my body composition goals', type: 'nutrition' },
+  { icon: 'bed', text: 'Recovery advice', prompt: 'What recovery protocols should I follow?', type: 'recovery' },
+  { icon: 'body', text: 'Analyze progress', prompt: 'Analyze my body composition progress and suggest improvements', type: 'general' },
 ];
 
 export default function CoachScreen() {
@@ -28,6 +30,9 @@ export default function CoachScreen() {
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [savedPlans, setSavedPlans] = useState<SavedPlan[]>([]);
+  const [plansModalVisible, setPlansModalVisible] = useState(false);
+  const [savingPlan, setSavingPlan] = useState<string | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
 
   const fetchHistory = async () => {
@@ -41,8 +46,18 @@ export default function CoachScreen() {
     }
   };
 
+  const fetchPlans = async () => {
+    try {
+      const plans = await plansApi.getAll();
+      setSavedPlans(plans);
+    } catch (error) {
+      console.error('Error fetching plans:', error);
+    }
+  };
+
   useEffect(() => {
     fetchHistory();
+    fetchPlans();
   }, []);
 
   useEffect(() => {
@@ -51,7 +66,7 @@ export default function CoachScreen() {
     }, 100);
   }, [messages]);
 
-  const handleSend = async (text?: string) => {
+  const handleSend = async (text?: string, promptType?: string) => {
     const messageText = text || inputText.trim();
     if (!messageText) return;
 
@@ -71,7 +86,7 @@ export default function CoachScreen() {
       const response = await coachApi.chat(messageText);
       
       const assistantMessage: ChatMessage = {
-        message_id: `temp_${Date.now()}_assistant`,
+        message_id: `msg_${Date.now()}_assistant`,
         user_id: '',
         role: 'assistant',
         content: response.message,
@@ -93,6 +108,59 @@ export default function CoachScreen() {
     }
   };
 
+  const handleSavePlan = async (message: ChatMessage) => {
+    setSavingPlan(message.message_id);
+    
+    // Detect plan type from content
+    let planType: 'workout' | 'nutrition' | 'recovery' | 'general' = 'general';
+    const content = message.content.toLowerCase();
+    if (content.includes('workout') || content.includes('exercise') || content.includes('sets') || content.includes('reps')) {
+      planType = 'workout';
+    } else if (content.includes('nutrition') || content.includes('meal') || content.includes('protein') || content.includes('calories')) {
+      planType = 'nutrition';
+    } else if (content.includes('recovery') || content.includes('sleep') || content.includes('rest')) {
+      planType = 'recovery';
+    }
+
+    // Generate title from first line or first 50 chars
+    const firstLine = message.content.split('\n')[0];
+    const title = firstLine.length > 50 ? firstLine.substring(0, 47) + '...' : firstLine;
+
+    try {
+      await plansApi.save({
+        title,
+        plan_type: planType,
+        content: message.content,
+        source_message_id: message.message_id,
+      });
+      await fetchPlans();
+      Alert.alert('Plan Saved', 'The plan has been saved to your collection.');
+    } catch (error) {
+      console.error('Error saving plan:', error);
+      Alert.alert('Error', 'Failed to save plan. Please try again.');
+    } finally {
+      setSavingPlan(null);
+    }
+  };
+
+  const handleDeletePlan = async (planId: string) => {
+    Alert.alert('Delete Plan', 'Are you sure you want to delete this plan?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await plansApi.delete(planId);
+            await fetchPlans();
+          } catch (error) {
+            console.error('Error deleting plan:', error);
+          }
+        },
+      },
+    ]);
+  };
+
   const handleClearHistory = async () => {
     try {
       await coachApi.clearHistory();
@@ -102,22 +170,55 @@ export default function CoachScreen() {
     }
   };
 
+  const getPlanTypeIcon = (type: string) => {
+    switch (type) {
+      case 'workout': return 'barbell';
+      case 'nutrition': return 'nutrition';
+      case 'recovery': return 'bed';
+      default: return 'document-text';
+    }
+  };
+
   const renderMessage = (message: ChatMessage, index: number) => {
     const isUser = message.role === 'user';
+    const isAlreadySaved = savedPlans.some(p => p.source_message_id === message.message_id);
     
     return (
-      <View
-        key={message.message_id || index}
-        style={[styles.messageRow, isUser && styles.messageRowUser]}
-      >
-        {!isUser && (
-          <View style={styles.avatarSmall}>
-            <Ionicons name="sparkles" size={14} color={colors.primary} />
+      <View key={message.message_id || index} style={styles.messageContainer}>
+        <View style={[styles.messageRow, isUser && styles.messageRowUser]}>
+          {!isUser && (
+            <View style={styles.avatarSmall}>
+              <Ionicons name="sparkles" size={14} color={colors.primary} />
+            </View>
+          )}
+          <View style={[styles.messageBubble, isUser ? styles.userBubble : styles.assistantBubble]}>
+            <Text style={styles.messageText}>{message.content}</Text>
           </View>
-        )}
-        <View style={[styles.messageBubble, isUser ? styles.userBubble : styles.assistantBubble]}>
-          <Text style={styles.messageText}>{message.content}</Text>
         </View>
+        
+        {/* Save Plan Button for assistant messages */}
+        {!isUser && message.content.length > 100 && (
+          <TouchableOpacity
+            style={[styles.saveButton, isAlreadySaved && styles.saveButtonSaved]}
+            onPress={() => !isAlreadySaved && handleSavePlan(message)}
+            disabled={isAlreadySaved || savingPlan === message.message_id}
+          >
+            {savingPlan === message.message_id ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <>
+                <Ionicons 
+                  name={isAlreadySaved ? "checkmark-circle" : "bookmark-outline"} 
+                  size={14} 
+                  color={isAlreadySaved ? colors.success : colors.primary} 
+                />
+                <Text style={[styles.saveButtonText, isAlreadySaved && styles.saveButtonTextSaved]}>
+                  {isAlreadySaved ? 'Saved' : 'Save Plan'}
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        )}
       </View>
     );
   };
@@ -140,11 +241,21 @@ export default function CoachScreen() {
             <Text style={styles.coachTitle}>PhD in Biomechanics</Text>
           </View>
         </View>
-        {messages.length > 0 && (
-          <TouchableOpacity onPress={handleClearHistory} style={styles.clearButton}>
-            <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+        <View style={styles.headerRight}>
+          <TouchableOpacity onPress={() => setPlansModalVisible(true)} style={styles.headerButton}>
+            <Ionicons name="bookmark" size={18} color={colors.primary} />
+            {savedPlans.length > 0 && (
+              <View style={styles.badgeCount}>
+                <Text style={styles.badgeCountText}>{savedPlans.length}</Text>
+              </View>
+            )}
           </TouchableOpacity>
-        )}
+          {messages.length > 0 && (
+            <TouchableOpacity onPress={handleClearHistory} style={styles.headerButton}>
+              <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       <KeyboardAvoidingView
@@ -177,7 +288,7 @@ export default function CoachScreen() {
                   <TouchableOpacity
                     key={index}
                     style={styles.promptItem}
-                    onPress={() => handleSend(prompt.prompt)}
+                    onPress={() => handleSend(prompt.prompt, prompt.type)}
                     activeOpacity={0.7}
                   >
                     <View style={styles.promptIcon}>
@@ -219,7 +330,7 @@ export default function CoachScreen() {
               <TouchableOpacity
                 key={index}
                 style={styles.promptPill}
-                onPress={() => handleSend(prompt.prompt)}
+                onPress={() => handleSend(prompt.prompt, prompt.type)}
               >
                 <Ionicons name={prompt.icon as any} size={14} color={colors.primary} />
                 <Text style={styles.promptPillText}>{prompt.text}</Text>
@@ -253,6 +364,58 @@ export default function CoachScreen() {
         </View>
         <Text style={styles.poweredBy}>Powered by Gemini AI</Text>
       </KeyboardAvoidingView>
+
+      {/* Saved Plans Modal */}
+      <Modal
+        visible={plansModalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setPlansModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Saved Plans</Text>
+              <TouchableOpacity onPress={() => setPlansModalVisible(false)}>
+                <Ionicons name="close" size={24} color={colors.textPrimary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.plansList} showsVerticalScrollIndicator={false}>
+              {savedPlans.length === 0 ? (
+                <View style={styles.emptyPlans}>
+                  <Ionicons name="bookmark-outline" size={48} color={colors.textMuted} />
+                  <Text style={styles.emptyPlansText}>No saved plans yet</Text>
+                  <Text style={styles.emptyPlansSubtext}>
+                    Chat with Dr. Chen and tap "Save Plan" on helpful responses
+                  </Text>
+                </View>
+              ) : (
+                savedPlans.map((plan) => (
+                  <TouchableOpacity 
+                    key={plan.plan_id} 
+                    style={styles.planCard}
+                    onLongPress={() => handleDeletePlan(plan.plan_id)}
+                  >
+                    <View style={styles.planHeader}>
+                      <View style={[styles.planTypeIcon, { backgroundColor: colors.primary + '20' }]}>
+                        <Ionicons name={getPlanTypeIcon(plan.plan_type) as any} size={16} color={colors.primary} />
+                      </View>
+                      <View style={styles.planInfo}>
+                        <Text style={styles.planTitle} numberOfLines={1}>{plan.title}</Text>
+                        <Text style={styles.planMeta}>
+                          {plan.plan_type.charAt(0).toUpperCase() + plan.plan_type.slice(1)} • {new Date(plan.created_at).toLocaleDateString()}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={styles.planContent} numberOfLines={3}>{plan.content}</Text>
+                  </TouchableOpacity>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -275,6 +438,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  headerButton: {
+    padding: spacing.sm,
+    position: 'relative',
+  },
+  badgeCount: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    backgroundColor: colors.primary,
+    borderRadius: 8,
+    minWidth: 16,
+    height: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  badgeCountText: {
+    fontSize: 10,
+    color: colors.textPrimary,
+    fontWeight: '600',
   },
   coachAvatar: {
     width: 40,
@@ -308,9 +496,6 @@ const styles = StyleSheet.create({
   coachTitle: {
     fontSize: 11,
     color: colors.textSecondary,
-  },
-  clearButton: {
-    padding: spacing.sm,
   },
   chatContainer: {
     flex: 1,
@@ -373,9 +558,11 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontWeight: '500',
   },
+  messageContainer: {
+    marginBottom: spacing.sm,
+  },
   messageRow: {
     flexDirection: 'row',
-    marginBottom: spacing.sm,
     alignItems: 'flex-end',
   },
   messageRowUser: {
@@ -407,6 +594,29 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.textPrimary,
     lineHeight: 20,
+  },
+  saveButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    marginLeft: 32,
+    marginTop: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    backgroundColor: colors.primary + '15',
+    borderRadius: 14,
+    gap: 4,
+  },
+  saveButtonSaved: {
+    backgroundColor: colors.success + '15',
+  },
+  saveButtonText: {
+    fontSize: 12,
+    color: colors.primary,
+    fontWeight: '500',
+  },
+  saveButtonTextSaved: {
+    color: colors.success,
   },
   typingRow: {
     flexDirection: 'row',
@@ -485,5 +695,85 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: 'center',
     paddingBottom: spacing.sm,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.8)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: borderRadius.xl,
+    borderTopRightRadius: borderRadius.xl,
+    padding: spacing.lg,
+    maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.lg,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  plansList: {
+    flex: 1,
+  },
+  emptyPlans: {
+    alignItems: 'center',
+    paddingVertical: spacing.xl,
+  },
+  emptyPlansText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginTop: spacing.md,
+  },
+  emptyPlansSubtext: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: spacing.xs,
+  },
+  planCard: {
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  planHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing.sm,
+  },
+  planTypeIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.sm,
+  },
+  planInfo: {
+    flex: 1,
+  },
+  planTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  planMeta: {
+    fontSize: 11,
+    color: colors.textSecondary,
+  },
+  planContent: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    lineHeight: 18,
   },
 });
