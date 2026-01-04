@@ -819,6 +819,10 @@ const styles = StyleSheet.create({
   planInfo: {
     flex: 1,
   },
+  deleteButton: {
+    padding: spacing.sm,
+    marginLeft: spacing.sm,
+  },
   planTitle: {
     fontSize: 14,
     fontWeight: '600',
