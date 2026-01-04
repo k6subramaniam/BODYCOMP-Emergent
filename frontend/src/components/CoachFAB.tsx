@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -15,19 +15,18 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { coachApi } from '../services/api';
-import { colors, spacing, borderRadius } from '../constants/theme';
+import { usePathname } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { bodyScanApi, coachApi, nutritionApi, statsApi, workoutApi } from '../services/api';
+import { colors, spacing } from '../constants/theme';
+import { useCoachFabStore } from '../stores/coachFabStore';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const FAB_SIZE = 56;
+const EDGE_MARGIN = 18;
+const TAB_BAR_APPROX_HEIGHT = 78;
 
-interface CoachFABProps {
-  screenContext: {
-    screenName: string;
-    data: any;
-    suggestedQuestions?: string[];
-  };
-}
+type ScreenName = 'Home' | 'Training' | 'Nutrition' | 'BodyScan' | 'Progress' | 'Coach' | 'Other';
 
 interface Message {
   id: string;
@@ -35,7 +34,19 @@ interface Message {
   content: string;
 }
 
-export const CoachFAB: React.FC<CoachFABProps> = ({ screenContext }) => {
+function mapPathToScreen(pathname: string): ScreenName {
+  if (!pathname) return 'Other';
+  if (pathname.includes('workouts')) return 'Training';
+  if (pathname.includes('bodyscan')) return 'BodyScan';
+  if (pathname.includes('nutrition')) return 'Nutrition';
+  if (pathname.includes('progress')) return 'Progress';
+  if (pathname.includes('coach')) return 'Coach';
+  // home tab is /(tabs) or /(tabs)/index
+  if (pathname.includes('(tabs)')) return 'Home';
+  return 'Other';
+}
+
+export const CoachFAB: React.FC = () => {
   const [modalVisible, setModalVisible] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
