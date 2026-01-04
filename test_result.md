@@ -398,3 +398,5 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: "Initial implementation complete. Athletic Insights body composition app with full backend API and all 8 frontend screens. Please test backend endpoints first. Use the auth_testing.md playbook to create test user/session for protected endpoints. GEMINI_API_KEY is configured for AI features."
+  - agent: "testing"
+    message: "Backend testing complete! All 9 endpoint groups tested successfully. Fixed Navy formula measurements dict issue for male users. All APIs working correctly including AI coach chat, body scans, workouts, nutrition tracking, and stats. Created comprehensive backend_test.py for future testing. Ready for main agent to summarize and finish."
