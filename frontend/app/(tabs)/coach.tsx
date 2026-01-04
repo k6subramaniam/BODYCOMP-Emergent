@@ -452,13 +452,16 @@ const styles = StyleSheet.create({
   },
   quickPromptsBarContent: {
     padding: spacing.sm,
+    paddingHorizontal: spacing.md,
     gap: spacing.sm,
   },
   quickPromptPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    backgroundColor: colors.card,
+    backgroundColor: colors.primary + '15',
+    borderWidth: 1,
+    borderColor: colors.primary + '40',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: borderRadius.full,
@@ -467,6 +470,7 @@ const styles = StyleSheet.create({
   quickPromptPillText: {
     ...typography.caption,
     color: colors.textPrimary,
+    fontWeight: '500',
   },
   inputContainer: {
     flexDirection: 'row',
