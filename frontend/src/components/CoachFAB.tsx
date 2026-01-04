@@ -22,9 +22,10 @@ import { colors, spacing } from '../constants/theme';
 import { useCoachFabStore } from '../stores/coachFabStore';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+
 const FAB_SIZE = 56;
 const EDGE_MARGIN = 18;
-const TAB_BAR_APPROX_HEIGHT = 78;
+const TAB_BAR_APPROX_HEIGHT = 78; // used for snapping bounds only
 
 type ScreenName = 'Home' | 'Training' | 'Nutrition' | 'BodyScan' | 'Progress' | 'Coach' | 'Other';
 
@@ -41,30 +42,147 @@ function mapPathToScreen(pathname: string): ScreenName {
   if (pathname.includes('nutrition')) return 'Nutrition';
   if (pathname.includes('progress')) return 'Progress';
   if (pathname.includes('coach')) return 'Coach';
-  // home tab is /(tabs) or /(tabs)/index
   if (pathname.includes('(tabs)')) return 'Home';
   return 'Other';
 }
 
-export const CoachFAB: React.FC = () => {
+function todayISODate(): string {
+  return new Date().toISOString().split('T')[0];
+}
+
+export default function CoachFAB() {
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+
+  const { isVisible, hydrated, position, setPosition, hydrate } = useCoachFabStore();
+
+  const screenName = useMemo(() => mapPathToScreen(pathname), [pathname]);
+  const [screenData, setScreenData] = useState<any>(null);
+
   const [modalVisible, setModalVisible] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
+
   const scrollViewRef = useRef<ScrollView>(null);
 
-  // Draggable position
-  const pan = useRef(new Animated.ValueXY({ 
-    x: SCREEN_WIDTH - FAB_SIZE - 20, 
-    y: SCREEN_HEIGHT - FAB_SIZE - 180 
-  })).current;
+  // Defaults are set after hydrate() so we can snap safely to visible area.
+  const defaultX = SCREEN_WIDTH - FAB_SIZE - EDGE_MARGIN;
+  const defaultY = Math.max(EDGE_MARGIN + insets.top + 80, SCREEN_HEIGHT - FAB_SIZE - (TAB_BAR_APPROX_HEIGHT + insets.bottom + 24));
+
+  const pan = useRef(new Animated.ValueXY({ x: defaultX, y: defaultY })).current;
+
+  // Hydrate saved FAB position.
+  useEffect(() => {
+    hydrate();
+  }, [hydrate]);
+
+  // Apply hydrated position to Animated value.
+  useEffect(() => {
+    if (!hydrated) return;
+
+    const x = typeof position?.x === 'number' ? position.x : defaultX;
+    const y = typeof position?.y === 'number' ? position.y : defaultY;
+
+    pan.setValue({ x, y });
+  }, [hydrated, position?.x, position?.y, defaultX, defaultY, pan]);
+
+  // Load lightweight context for the current screen (best-effort).
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchContext = async () => {
+      try {
+        if (!pathname?.includes('(tabs)')) {
+          setScreenData(null);
+          return;
+        }
+
+        if (screenName === 'Home') {
+          const [latestScan, stats, workouts] = await Promise.all([
+            bodyScanApi.getLatest().catch(() => null),
+            statsApi.getOverview().catch(() => null),
+            workoutApi.getAll().catch(() => []),
+          ]);
+          const todayWorkout = Array.isArray(workouts) ? workouts.find((w: any) => !w.completed) : null;
+          if (!cancelled) setScreenData({ latestScan, stats, todayWorkout });
+          return;
+        }
+
+        if (screenName === 'Training') {
+          const workouts = await workoutApi.getAll().catch(() => []);
+          const selectedWorkout = Array.isArray(workouts) ? workouts.find((w: any) => !w.completed) || workouts[0] : null;
+          if (!cancelled) setScreenData({ workouts, selectedWorkout });
+          return;
+        }
+
+        if (screenName === 'Nutrition') {
+          const summary = await nutritionApi.getSummary(todayISODate()).catch(() => null);
+          if (!cancelled) setScreenData({ summary });
+          return;
+        }
+
+        if (screenName === 'BodyScan') {
+          const [latestScan, scanHistory] = await Promise.all([
+            bodyScanApi.getLatest().catch(() => null),
+            bodyScanApi.getAll().catch(() => []),
+          ]);
+          if (!cancelled) setScreenData({ latestScan, scanHistory });
+          return;
+        }
+
+        if (screenName === 'Progress') {
+          const stats = await statsApi.getOverview().catch(() => null);
+          if (!cancelled) setScreenData({ stats });
+          return;
+        }
+
+        if (!cancelled) setScreenData(null);
+      } catch {
+        if (!cancelled) setScreenData(null);
+      }
+    };
+
+    fetchContext();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, screenName]);
+
+  // Decide visibility: show on tabs screens except Coach tab.
+  const shouldShow = useMemo(() => {
+    if (!isVisible) return false;
+    if (!pathname) return false;
+    if (!pathname.includes('(tabs)')) return false; // hide on auth + onboarding
+    if (screenName === 'Coach') return false;
+    return true;
+  }, [isVisible, pathname, screenName]);
+
+  const verticalBounds = useMemo(() => {
+    const minY = EDGE_MARGIN + insets.top;
+    const maxY = SCREEN_HEIGHT - FAB_SIZE - (TAB_BAR_APPROX_HEIGHT + insets.bottom);
+    return { minY, maxY };
+  }, [insets.bottom, insets.top]);
+
+  const snapToEdgeAndPersist = async (currentX: number, currentY: number) => {
+    const snapX = currentX < SCREEN_WIDTH / 2 ? EDGE_MARGIN : SCREEN_WIDTH - FAB_SIZE - EDGE_MARGIN;
+    const snapY = Math.max(verticalBounds.minY, Math.min(currentY, verticalBounds.maxY));
+
+    Animated.spring(pan, {
+      toValue: { x: snapX, y: snapY },
+      useNativeDriver: false,
+      friction: 6,
+    }).start();
+
+    await setPosition({ x: snapX, y: snapY });
+  };
 
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: (_, gestureState) => {
-        // Only move if drag distance is significant
-        return Math.abs(gestureState.dx) > 5 || Math.abs(gestureState.dy) > 5;
+        return Math.abs(gestureState.dx) > 6 || Math.abs(gestureState.dy) > 6;
       },
       onPanResponderGrant: () => {
         pan.setOffset({
@@ -76,218 +194,199 @@ export const CoachFAB: React.FC = () => {
       onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], {
         useNativeDriver: false,
       }),
-      onPanResponderRelease: (_, gestureState) => {
+      onPanResponderRelease: async (_, gestureState) => {
         pan.flattenOffset();
-        
-        // Snap to edges
+
         const currentX = (pan.x as any)._value;
         const currentY = (pan.y as any)._value;
-        
-        // Snap to left or right edge
-        const snapX = currentX < SCREEN_WIDTH / 2 ? 20 : SCREEN_WIDTH - FAB_SIZE - 20;
-        
-        // Keep within vertical bounds
-        const snapY = Math.max(100, Math.min(currentY, SCREEN_HEIGHT - FAB_SIZE - 180));
-        
-        Animated.spring(pan, {
-          toValue: { x: snapX, y: snapY },
-          useNativeDriver: false,
-          friction: 5,
-        }).start();
 
-        // If minimal movement, treat as tap
+        // Treat tiny movement as tap.
         if (Math.abs(gestureState.dx) < 10 && Math.abs(gestureState.dy) < 10) {
           handleOpen();
+          return;
         }
+
+        await snapToEdgeAndPersist(currentX, currentY);
       },
     })
   ).current;
 
+  const buildContextMessage = (): string => {
+    switch (screenName) {
+      case 'Home':
+        if (screenData?.latestScan) {
+          return `I can see you're on Home. Latest scan: ${screenData.latestScan.body_fat_percentage}% body fat. What would you like to work on today?`;
+        }
+        return "I'm here. Ask me about workouts, nutrition, or your body composition.";
+
+      case 'Training':
+        if (screenData?.selectedWorkout) {
+          return `You're viewing Training. Want help executing "${screenData.selectedWorkout.name}" (form cues, substitutions, intensity)?`;
+        }
+        return "You're in Training. Ask me about exercise form, programming, or recovery.";
+
+      case 'Nutrition':
+        if (screenData?.summary) {
+          const totals = screenData.summary?.totals;
+          const targets = screenData.summary?.targets;
+          if (totals && targets) {
+            const pct = targets.calories ? Math.round((totals.calories / targets.calories) * 100) : 0;
+            return `You're on Nutrition. Today: ${totals.calories} cal (${pct}% of target), ${totals.protein_g}g protein. Want meal ideas to hit your macros?`;
+          }
+        }
+        return "You're on Nutrition. Ask me for meals/macros that match your goal.";
+
+      case 'BodyScan':
+        if (screenData?.latestScan) {
+          return `You're on Body Scan. Latest: ${screenData.latestScan.body_fat_percentage}% BF (Grade ${screenData.latestScan.quality_grade}). Want help interpreting it or improving scan quality?`;
+        }
+        return "You're on Body Scan. Ask me for scan tips or how to interpret results.";
+
+      case 'Progress':
+        if (screenData?.stats?.body_stats) {
+          const change = screenData.stats.body_stats.change_bf;
+          const dir = change <= 0 ? 'down' : 'up';
+          return `You're on Progress. Body fat is ${dir} ${Math.abs(change).toFixed(1)}% since start. Want help diagnosing what's working (or not)?`;
+        }
+        return "You're on Progress. Ask me to analyze trends and suggest next steps.";
+
+      default:
+        return "Hi — I'm Dr. Chen. Ask me anything about what you're doing right now.";
+    }
+  };
+
+  const buildScreenContextForPrompt = (): string => {
+    let context = `\n\n[SCREEN CONTEXT: ${screenName} | route=${pathname}]\n`;
+
+    if (screenName === 'Home') {
+      if (screenData?.latestScan) {
+        context += `Latest scan: ${screenData.latestScan.body_fat_percentage}% BF, ${screenData.latestScan.lean_mass_kg}kg lean, ${screenData.latestScan.fat_mass_kg}kg fat\n`;
+      }
+      if (screenData?.stats) {
+        context += `Stats: streak=${screenData.stats.streak || 0}, total_workouts=${screenData.stats.total_workouts || 0}\n`;
+      }
+      if (screenData?.todayWorkout) {
+        context += `Next workout: ${screenData.todayWorkout.name} (${screenData.todayWorkout.focus_area})\n`;
+      }
+    }
+
+    if (screenName === 'Training') {
+      if (screenData?.selectedWorkout) {
+        context += `Workout: ${screenData.selectedWorkout.name} | focus=${screenData.selectedWorkout.focus_area}\n`;
+        if (Array.isArray(screenData.selectedWorkout.exercises)) {
+          const names = screenData.selectedWorkout.exercises.map((e: any) => e.name).filter(Boolean);
+          if (names.length) context += `Exercises: ${names.join(', ')}\n`;
+        }
+      }
+    }
+
+    if (screenName === 'Nutrition') {
+      const totals = screenData?.summary?.totals;
+      const targets = screenData?.summary?.targets;
+      if (totals && targets) {
+        context += `Today intake: ${totals.calories} cal | P ${totals.protein_g}g | C ${totals.carbs_g}g | F ${totals.fat_g}g\n`;
+        context += `Targets: ${targets.calories} cal | P ${targets.protein_g}g | C ${targets.carbs_g}g | F ${targets.fat_g}g\n`;
+      }
+    }
+
+    if (screenName === 'BodyScan') {
+      if (screenData?.latestScan) {
+        context += `Latest scan: ${screenData.latestScan.body_fat_percentage}% BF | grade=${screenData.latestScan.quality_grade} | confidence=${Math.round((screenData.latestScan.confidence || 0) * 100)}%\n`;
+      }
+      if (Array.isArray(screenData?.scanHistory)) {
+        context += `Total scans: ${screenData.scanHistory.length}\n`;
+      }
+    }
+
+    if (screenName === 'Progress') {
+      if (screenData?.stats) {
+        context += `Stats: streak=${screenData.stats.streak || 0}, total_workouts=${screenData.stats.total_workouts || 0}, total_volume_kg=${screenData.stats.total_volume_kg || 0}\n`;
+      }
+      if (screenData?.stats?.body_stats) {
+        context += `BF change: ${screenData.stats.body_stats.change_bf > 0 ? '+' : ''}${screenData.stats.body_stats.change_bf.toFixed(1)}%\n`;
+      }
+    }
+
+    return context;
+  };
+
   const handleOpen = () => {
-    // Add initial context message if no messages
+    // Prime chat with a contextual assistant message.
     if (messages.length === 0) {
-      const contextMessage = buildContextMessage();
-      if (contextMessage) {
-        setMessages([{
+      setMessages([
+        {
           id: 'context_' + Date.now(),
           role: 'assistant',
-          content: contextMessage,
-        }]);
-      }
+          content: buildContextMessage(),
+        },
+      ]);
     }
     setModalVisible(true);
   };
 
-  const buildContextMessage = (): string => {
-    const { screenName, data } = screenContext;
-    
-    switch (screenName) {
-      case 'Home':
-        if (data?.latestScan) {
-          return `I can see you're on the Home screen. Your latest body composition shows ${data.latestScan.body_fat_percentage}% body fat. ${data.stats?.streak ? `You're on a ${data.stats.streak}-day streak! ` : ''}What would you like to know?`;
-        }
-        return "I'm here to help! I can see your dashboard. What questions do you have about your fitness journey?";
-      
-      case 'Training':
-        if (data?.selectedWorkout) {
-          return `I see you're looking at "${data.selectedWorkout.name}" - focusing on ${data.selectedWorkout.focus_area}. Want tips on form, intensity, or alternatives for any exercises?`;
-        }
-        return "I'm here to help with your training! Ask me about exercises, programming, or recovery.";
-      
-      case 'Nutrition':
-        if (data?.summary) {
-          const { totals, targets } = data.summary;
-          const calPercent = Math.round((totals.calories / targets.calories) * 100);
-          return `Looking at today's nutrition - you're at ${totals.calories} calories (${calPercent}% of target) with ${totals.protein_g}g protein. Need help planning your next meal?`;
-        }
-        return "I can help with your nutrition! Ask about meal ideas, macros, or timing.";
-      
-      case 'BodyScan':
-        if (data?.latestScan) {
-          return `Your latest scan shows ${data.latestScan.body_fat_percentage}% body fat (Grade ${data.latestScan.quality_grade}). Want to understand these results or tips for a better scan?`;
-        }
-        return "Ready to help with body composition! Ask about scan tips, interpreting results, or tracking progress.";
-      
-      case 'Progress':
-        if (data?.stats?.body_stats) {
-          const change = data.stats.body_stats.change_bf;
-          const direction = change <= 0 ? 'decreased' : 'increased';
-          return `Great progress! Your body fat has ${direction} by ${Math.abs(change).toFixed(1)}% since you started. Want to analyze trends or set new goals?`;
-        }
-        return "I can help analyze your progress! Ask about trends, plateaus, or next steps.";
-      
-      default:
-        return "Hi! I'm Dr. Chen. I can see the screen you're on and help answer questions about what you're viewing.";
-    }
-  };
-
-  const buildScreenContext = (): string => {
-    const { screenName, data } = screenContext;
-    let context = `\n\n[SCREEN CONTEXT: User is on ${screenName} screen]\n`;
-    
-    switch (screenName) {
-      case 'Home':
-        if (data?.latestScan) {
-          context += `Latest Scan: ${data.latestScan.body_fat_percentage}% BF, ${data.latestScan.lean_mass_kg}kg lean, ${data.latestScan.fat_mass_kg}kg fat\n`;
-        }
-        if (data?.stats) {
-          context += `Stats: ${data.stats.streak || 0} day streak, ${data.stats.total_workouts || 0} total workouts\n`;
-        }
-        if (data?.todayWorkout) {
-          context += `Next workout: ${data.todayWorkout.name} (${data.todayWorkout.focus_area})\n`;
-        }
-        break;
-      
-      case 'Training':
-        if (data?.selectedWorkout) {
-          context += `Viewing workout: ${data.selectedWorkout.name}\n`;
-          context += `Focus: ${data.selectedWorkout.focus_area}\n`;
-          context += `Exercises: ${data.selectedWorkout.exercises?.map((e: any) => e.name).join(', ')}\n`;
-        }
-        if (data?.workouts) {
-          context += `Total workouts in program: ${data.workouts.length}\n`;
-        }
-        break;
-      
-      case 'Nutrition':
-        if (data?.summary) {
-          context += `Today's intake: ${data.summary.totals.calories} cal, ${data.summary.totals.protein_g}g protein, ${data.summary.totals.carbs_g}g carbs, ${data.summary.totals.fat_g}g fat\n`;
-          context += `Targets: ${data.summary.targets.calories} cal, ${data.summary.targets.protein_g}g protein\n`;
-          context += `Meals logged: ${data.summary.meals?.length || 0}\n`;
-        }
-        break;
-      
-      case 'BodyScan':
-        if (data?.latestScan) {
-          context += `Latest scan: ${data.latestScan.body_fat_percentage}% BF, Grade ${data.latestScan.quality_grade}, ${Math.round(data.latestScan.confidence * 100)}% confidence\n`;
-        }
-        if (data?.scanHistory) {
-          context += `Total scans: ${data.scanHistory.length}\n`;
-        }
-        break;
-      
-      case 'Progress':
-        if (data?.stats) {
-          context += `Streak: ${data.stats.streak || 0} days\n`;
-          context += `Total workouts: ${data.stats.total_workouts || 0}\n`;
-          context += `Total volume: ${data.stats.total_volume_kg || 0}kg\n`;
-        }
-        if (data?.stats?.body_stats) {
-          context += `Body fat change: ${data.stats.body_stats.change_bf > 0 ? '+' : ''}${data.stats.body_stats.change_bf.toFixed(1)}%\n`;
-        }
-        break;
-    }
-    
-    return context;
-  };
-
   const handleSend = async (text?: string) => {
-    const messageText = text || inputText.trim();
+    const messageText = (text ?? inputText).trim();
     if (!messageText || loading) return;
 
     setInputText('');
-    const userMsg: Message = {
-      id: 'user_' + Date.now(),
-      role: 'user',
-      content: messageText,
-    };
-    setMessages(prev => [...prev, userMsg]);
+    const userMsg: Message = { id: 'user_' + Date.now(), role: 'user', content: messageText };
+    setMessages((prev) => [...prev, userMsg]);
     setLoading(true);
 
     try {
-      // Add screen context to the message
-      const contextEnhancedMessage = messageText + buildScreenContext();
-      const response = await coachApi.chat(contextEnhancedMessage);
-      
-      const assistantMsg: Message = {
-        id: 'assistant_' + Date.now(),
-        role: 'assistant',
-        content: response.message,
-      };
-      setMessages(prev => [...prev, assistantMsg]);
+      const prompt = messageText + buildScreenContextForPrompt();
+      const response = await coachApi.chat(prompt);
+      const assistantMsg: Message = { id: 'assistant_' + Date.now(), role: 'assistant', content: response.message };
+      setMessages((prev) => [...prev, assistantMsg]);
     } catch (error) {
-      console.error('Chat error:', error);
-      const errorMsg: Message = {
-        id: 'error_' + Date.now(),
-        role: 'assistant',
-        content: 'Sorry, I encountered an error. Please try again.',
-      };
-      setMessages(prev => [...prev, errorMsg]);
+      console.error('CoachFAB chat error:', error);
+      setMessages((prev) => [
+        ...prev,
+        { id: 'error_' + Date.now(), role: 'assistant', content: 'Sorry — I hit an error. Please try again.' },
+      ]);
     } finally {
       setLoading(false);
-      setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
+      setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 120);
     }
   };
 
-  const suggestedQuestions = screenContext.suggestedQuestions || [
-    'What should I focus on?',
-    'How can I improve?',
-  ];
+  useEffect(() => {
+    if (!modalVisible) return;
+    setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 80);
+  }, [modalVisible, messages.length]);
+
+  const suggestedQuestions = useMemo(() => {
+    switch (screenName) {
+      case 'Home':
+        return ['Plan my week based on my latest scan', 'What should I focus on today?'];
+      case 'Training':
+        return ['Review this workout for optimal results', 'Suggest substitutions for equipment limits'];
+      case 'Nutrition':
+        return ['Help me hit my protein target today', 'Suggest a meal that fits my remaining macros'];
+      case 'BodyScan':
+        return ['How do I get an A-grade scan?', 'What does my BF% mean for my goal?'];
+      case 'Progress':
+        return ['Why might my progress be stalling?', 'Suggest next 2-week plan adjustments'];
+      default:
+        return ['What should I focus on?', 'How can I improve?'];
+    }
+  }, [screenName]);
+
+  if (!shouldShow) return null;
 
   return (
     <>
       {/* Draggable FAB */}
-      <Animated.View
-        style={[styles.fab, { transform: pan.getTranslateTransform() }]}
-        {...panResponder.panHandlers}
-      >
+      <Animated.View style={[styles.fab, { transform: pan.getTranslateTransform() }]} {...panResponder.panHandlers}>
         <View style={styles.fabInner}>
           <Ionicons name="sparkles" size={24} color={colors.textPrimary} />
         </View>
       </Animated.View>
 
       {/* Chat Modal */}
-      <Modal
-        visible={modalVisible}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <KeyboardAvoidingView 
-          style={styles.modalOverlay}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
-          <View style={styles.modalContent}>
+      <Modal visible={modalVisible} animationType="slide" transparent onRequestClose={() => setModalVisible(false)}>
+        <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
             {/* Header */}
             <View style={styles.modalHeader}>
               <View style={styles.headerLeft}>
@@ -296,7 +395,7 @@ export const CoachFAB: React.FC = () => {
                 </View>
                 <View>
                   <Text style={styles.coachName}>Dr. Chen</Text>
-                  <Text style={styles.screenBadge}>{screenContext.screenName}</Text>
+                  <Text style={styles.screenBadge}>{screenName}</Text>
                 </View>
               </View>
               <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.closeButton}>
@@ -312,28 +411,18 @@ export const CoachFAB: React.FC = () => {
               showsVerticalScrollIndicator={false}
             >
               {messages.map((msg) => (
-                <View
-                  key={msg.id}
-                  style={[
-                    styles.messageRow,
-                    msg.role === 'user' && styles.messageRowUser,
-                  ]}
-                >
+                <View key={msg.id} style={[styles.messageRow, msg.role === 'user' && styles.messageRowUser]}>
                   {msg.role === 'assistant' && (
                     <View style={styles.avatarSmall}>
                       <Ionicons name="sparkles" size={12} color={colors.primary} />
                     </View>
                   )}
-                  <View
-                    style={[
-                      styles.messageBubble,
-                      msg.role === 'user' ? styles.userBubble : styles.assistantBubble,
-                    ]}
-                  >
+                  <View style={[styles.messageBubble, msg.role === 'user' ? styles.userBubble : styles.assistantBubble]}>
                     <Text style={styles.messageText}>{msg.content}</Text>
                   </View>
                 </View>
               ))}
+
               {loading && (
                 <View style={styles.messageRow}>
                   <View style={styles.avatarSmall}>
@@ -348,18 +437,9 @@ export const CoachFAB: React.FC = () => {
 
             {/* Quick Questions */}
             {messages.length <= 1 && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.quickQuestions}
-                contentContainerStyle={styles.quickQuestionsContent}
-              >
-                {suggestedQuestions.map((q, i) => (
-                  <TouchableOpacity
-                    key={i}
-                    style={styles.quickQuestion}
-                    onPress={() => handleSend(q)}
-                  >
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.quickQuestions} contentContainerStyle={styles.quickQuestionsContent}>
+                {suggestedQuestions.map((q) => (
+                  <TouchableOpacity key={q} style={styles.quickQuestion} onPress={() => handleSend(q)}>
                     <Text style={styles.quickQuestionText}>{q}</Text>
                   </TouchableOpacity>
                 ))}
@@ -375,18 +455,14 @@ export const CoachFAB: React.FC = () => {
                 placeholder="Ask about this screen..."
                 placeholderTextColor={colors.textMuted}
                 multiline
-                maxLength={300}
+                maxLength={400}
               />
               <TouchableOpacity
                 style={[styles.sendButton, inputText.trim() && styles.sendButtonActive]}
                 onPress={() => handleSend()}
                 disabled={!inputText.trim() || loading}
               >
-                <Ionicons
-                  name="send"
-                  size={18}
-                  color={inputText.trim() ? colors.textPrimary : colors.textMuted}
-                />
+                <Ionicons name="send" size={18} color={inputText.trim() ? colors.textPrimary : colors.textMuted} />
               </TouchableOpacity>
             </View>
           </View>
@@ -394,7 +470,7 @@ export const CoachFAB: React.FC = () => {
       </Modal>
     </>
   );
-};
+}
 
 const styles = StyleSheet.create({
   fab: {
