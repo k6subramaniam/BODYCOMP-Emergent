@@ -713,6 +713,51 @@ async def clear_chat_history(user: User = Depends(require_auth)):
     await db.chat_messages.delete_many({"user_id": user.user_id})
     return {"message": "Chat history cleared"}
 
+# ==================== SAVED PLANS ENDPOINTS ====================
+
+@api_router.post("/plans")
+async def save_plan(request: SavePlanRequest, user: User = Depends(require_auth)):
+    """Save a plan from coach"""
+    plan = SavedPlan(
+        user_id=user.user_id,
+        title=request.title,
+        plan_type=request.plan_type,
+        content=request.content,
+        source_message_id=request.source_message_id
+    )
+    await db.saved_plans.insert_one(plan.dict())
+    return plan
+
+@api_router.get("/plans")
+async def get_saved_plans(user: User = Depends(require_auth)):
+    """Get all saved plans for user"""
+    plans = await db.saved_plans.find(
+        {"user_id": user.user_id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    return plans
+
+@api_router.get("/plans/{plan_id}")
+async def get_plan(plan_id: str, user: User = Depends(require_auth)):
+    """Get a specific plan"""
+    plan = await db.saved_plans.find_one(
+        {"plan_id": plan_id, "user_id": user.user_id},
+        {"_id": 0}
+    )
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    return plan
+
+@api_router.delete("/plans/{plan_id}")
+async def delete_plan(plan_id: str, user: User = Depends(require_auth)):
+    """Delete a saved plan"""
+    result = await db.saved_plans.delete_one(
+        {"plan_id": plan_id, "user_id": user.user_id}
+    )
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    return {"message": "Plan deleted"}
+
 # ==================== PROGRESS/STATS ENDPOINTS ====================
 
 @api_router.get("/stats/overview")
