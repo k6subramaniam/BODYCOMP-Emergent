@@ -3,9 +3,9 @@
 export const colors = {
   // Backgrounds
   background: '#000000',
-  surface: '#0A0A0A',
-  card: '#111111',
-  border: '#1a1a1a',
+  surface: '#141414',
+  card: '#1a1a1a',
+  border: '#2a2a2a',
   
   // Primary
   primary: '#FF6B35',
@@ -19,7 +19,7 @@ export const colors = {
   
   // Text
   textPrimary: '#FFFFFF',
-  textSecondary: '#888888',
+  textSecondary: '#9a9a9a',
   textMuted: '#666666',
   
   // QC Grades
