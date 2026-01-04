@@ -685,27 +685,49 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     lineHeight: 20,
   },
-  saveButton: {
+  messageActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
     marginLeft: 32,
     marginTop: 6,
-    paddingVertical: 6,
+    gap: 8,
+  },
+  messageActionsUser: {
+    marginLeft: 0,
+    marginRight: 0,
+    justifyContent: 'flex-end',
+  },
+  actionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 5,
     paddingHorizontal: 10,
-    backgroundColor: colors.primary + '15',
+    backgroundColor: colors.card,
     borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
     gap: 4,
   },
-  saveButtonSaved: {
+  actionButtonActive: {
     backgroundColor: colors.success + '15',
+    borderColor: colors.success + '30',
   },
-  saveButtonText: {
-    fontSize: 12,
-    color: colors.primary,
+  actionButtonSaved: {
+    backgroundColor: colors.success + '15',
+    borderColor: colors.success + '30',
+  },
+  actionButtonText: {
+    fontSize: 11,
+    color: colors.textMuted,
     fontWeight: '500',
   },
-  saveButtonTextSaved: {
+  actionButtonTextActive: {
+    color: colors.success,
+  },
+  actionButtonTextPrimary: {
+    color: colors.primary,
+  },
+  actionButtonTextSaved: {
     color: colors.success,
   },
   typingRow: {
