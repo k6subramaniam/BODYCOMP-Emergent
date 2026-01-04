@@ -499,8 +499,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: '75%',
-    minHeight: '50%',
+    maxHeight: '78%',
+    minHeight: '55%',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -614,7 +614,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingTop: spacing.sm,
     gap: spacing.sm,
     borderTopWidth: 1,
     borderTopColor: colors.border,
@@ -627,7 +627,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     color: colors.textPrimary,
     fontSize: 14,
-    maxHeight: 80,
+    maxHeight: 92,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -640,11 +640,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderColor: colors.border,
+    marginBottom: 2,
   },
   sendButtonActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
 });
-
-export default CoachFAB;
