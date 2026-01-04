@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card } from '../../src/components/Card';
 import { coachApi } from '../../src/services/api';
 import { colors, spacing, borderRadius, typography } from '../../src/constants/theme';
 import { ChatMessage } from '../../src/types';
@@ -21,7 +20,7 @@ const QUICK_PROMPTS = [
   { icon: 'barbell', text: 'Suggest a workout', prompt: 'Suggest a workout for me today based on my goals' },
   { icon: 'nutrition', text: 'Nutrition tips', prompt: 'Give me nutrition tips to reach my body composition goals' },
   { icon: 'bed', text: 'Recovery advice', prompt: 'What recovery protocols should I follow?' },
-  { icon: 'body', text: 'Analyze my progress', prompt: 'Analyze my body composition progress and suggest improvements' },
+  { icon: 'body', text: 'Analyze progress', prompt: 'Analyze my body composition progress and suggest improvements' },
 ];
 
 export default function CoachScreen() {
@@ -47,7 +46,6 @@ export default function CoachScreen() {
   }, []);
 
   useEffect(() => {
-    // Scroll to bottom when new messages arrive
     setTimeout(() => {
       scrollViewRef.current?.scrollToEnd({ animated: true });
     }, 100);
@@ -60,7 +58,6 @@ export default function CoachScreen() {
     setInputText('');
     setLoading(true);
 
-    // Optimistically add user message
     const userMessage: ChatMessage = {
       message_id: `temp_${Date.now()}`,
       user_id: '',
@@ -73,7 +70,6 @@ export default function CoachScreen() {
     try {
       const response = await coachApi.chat(messageText);
       
-      // Add assistant message
       const assistantMessage: ChatMessage = {
         message_id: `temp_${Date.now()}_assistant`,
         user_id: '',
@@ -84,7 +80,6 @@ export default function CoachScreen() {
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (error) {
       console.error('Chat error:', error);
-      // Add error message
       const errorMessage: ChatMessage = {
         message_id: `temp_${Date.now()}_error`,
         user_id: '',
@@ -116,20 +111,13 @@ export default function CoachScreen() {
         style={[styles.messageRow, isUser && styles.messageRowUser]}
       >
         {!isUser && (
-          <View style={styles.avatarContainer}>
-            <Ionicons name="sparkles" size={16} color={colors.primary} />
+          <View style={styles.avatarSmall}>
+            <Ionicons name="sparkles" size={14} color={colors.primary} />
           </View>
         )}
         <View style={[styles.messageBubble, isUser ? styles.userBubble : styles.assistantBubble]}>
-          <Text style={[styles.messageText, isUser && styles.userMessageText]}>
-            {message.content}
-          </Text>
+          <Text style={styles.messageText}>{message.content}</Text>
         </View>
-        {isUser && (
-          <View style={[styles.avatarContainer, styles.userAvatar]}>
-            <Ionicons name="person" size={16} color={colors.info} />
-          </View>
-        )}
       </View>
     );
   };
@@ -140,7 +128,7 @@ export default function CoachScreen() {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={styles.coachAvatar}>
-            <Ionicons name="sparkles" size={24} color={colors.primary} />
+            <Ionicons name="sparkles" size={20} color={colors.primary} />
           </View>
           <View>
             <View style={styles.nameRow}>
@@ -154,7 +142,7 @@ export default function CoachScreen() {
         </View>
         {messages.length > 0 && (
           <TouchableOpacity onPress={handleClearHistory} style={styles.clearButton}>
-            <Ionicons name="trash-outline" size={20} color={colors.textMuted} />
+            <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
           </TouchableOpacity>
         )}
       </View>
@@ -176,24 +164,27 @@ export default function CoachScreen() {
               <ActivityIndicator size="large" color={colors.primary} />
             </View>
           ) : messages.length === 0 ? (
-            /* Empty State with Quick Prompts */
+            /* Empty State */
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>How can I help you today?</Text>
               <Text style={styles.emptySubtitle}>
                 Ask me about workouts, nutrition, recovery, or body composition
               </Text>
-              <View style={styles.quickPromptsGrid}>
+              
+              {/* Quick Prompts as List Items */}
+              <View style={styles.promptsList}>
                 {QUICK_PROMPTS.map((prompt, index) => (
                   <TouchableOpacity
                     key={index}
-                    style={styles.quickPromptCard}
+                    style={styles.promptItem}
                     onPress={() => handleSend(prompt.prompt)}
+                    activeOpacity={0.7}
                   >
-                    <View style={styles.promptIconContainer}>
-                      <Ionicons name={prompt.icon as any} size={20} color={colors.primary} />
+                    <View style={styles.promptIcon}>
+                      <Ionicons name={prompt.icon as any} size={18} color={colors.primary} />
                     </View>
-                    <Text style={styles.quickPromptText}>{prompt.text}</Text>
-                    <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                    <Text style={styles.promptText}>{prompt.text}</Text>
+                    <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
                   </TouchableOpacity>
                 ))}
               </View>
@@ -203,16 +194,12 @@ export default function CoachScreen() {
             <>
               {messages.map(renderMessage)}
               {loading && (
-                <View style={styles.typingIndicator}>
-                  <View style={styles.avatarContainer}>
-                    <Ionicons name="sparkles" size={16} color={colors.primary} />
+                <View style={styles.typingRow}>
+                  <View style={styles.avatarSmall}>
+                    <Ionicons name="sparkles" size={14} color={colors.primary} />
                   </View>
                   <View style={styles.typingBubble}>
-                    <View style={styles.typingDots}>
-                      <View style={[styles.dot, styles.dot1]} />
-                      <View style={[styles.dot, styles.dot2]} />
-                      <View style={[styles.dot, styles.dot3]} />
-                    </View>
+                    <ActivityIndicator size="small" color={colors.primary} />
                   </View>
                 </View>
               )}
@@ -225,17 +212,17 @@ export default function CoachScreen() {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            style={styles.quickPromptsBar}
-            contentContainerStyle={styles.quickPromptsBarContent}
+            style={styles.promptsBar}
+            contentContainerStyle={styles.promptsBarContent}
           >
             {QUICK_PROMPTS.map((prompt, index) => (
               <TouchableOpacity
                 key={index}
-                style={styles.quickPromptPill}
+                style={styles.promptPill}
                 onPress={() => handleSend(prompt.prompt)}
               >
                 <Ionicons name={prompt.icon as any} size={14} color={colors.primary} />
-                <Text style={styles.quickPromptPillText}>{prompt.text}</Text>
+                <Text style={styles.promptPillText}>{prompt.text}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -259,7 +246,7 @@ export default function CoachScreen() {
           >
             <Ionicons
               name="send"
-              size={20}
+              size={18}
               color={inputText.trim() ? colors.textPrimary : colors.textMuted}
             />
           </TouchableOpacity>
@@ -280,19 +267,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.sm,
   },
   coachAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.primary + '20',
     justifyContent: 'center',
     alignItems: 'center',
@@ -300,25 +287,26 @@ const styles = StyleSheet.create({
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.xs,
   },
   coachName: {
-    ...typography.h3,
+    fontSize: 14,
+    fontWeight: '600',
     color: colors.textPrimary,
   },
   aiBadge: {
     backgroundColor: colors.success,
-    paddingHorizontal: spacing.xs,
+    paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: borderRadius.sm,
+    borderRadius: 4,
   },
   aiBadgeText: {
-    ...typography.small,
+    fontSize: 9,
     color: colors.textPrimary,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   coachTitle: {
-    ...typography.caption,
+    fontSize: 11,
     color: colors.textSecondary,
   },
   clearButton: {
@@ -341,149 +329,127 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xl * 2,
   },
   emptyState: {
-    alignItems: 'center',
-    paddingVertical: spacing.xl,
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.sm,
   },
   emptyTitle: {
-    ...typography.h2,
+    fontSize: 18,
+    fontWeight: '600',
     color: colors.textPrimary,
-    marginBottom: spacing.sm,
+    textAlign: 'center',
+    marginBottom: spacing.xs,
   },
   emptySubtitle: {
-    ...typography.body,
+    fontSize: 13,
     color: colors.textSecondary,
     textAlign: 'center',
     marginBottom: spacing.lg,
   },
-  quickPromptsGrid: {
-    width: '100%',
+  promptsList: {
     gap: spacing.sm,
   },
-  quickPromptCard: {
+  promptItem: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.card,
-    borderRadius: borderRadius.md,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.md,
-    gap: spacing.md,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
   },
-  promptIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primary + '20',
+  promptIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.primary + '15',
     justifyContent: 'center',
     alignItems: 'center',
+    marginRight: 12,
   },
-  quickPromptText: {
-    ...typography.body,
-    color: colors.textPrimary,
+  promptText: {
     flex: 1,
+    fontSize: 14,
+    color: colors.textPrimary,
+    fontWeight: '500',
   },
   messageRow: {
     flexDirection: 'row',
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm,
     alignItems: 'flex-end',
   },
   messageRowUser: {
     justifyContent: 'flex-end',
   },
-  avatarContainer: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+  avatarSmall: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     backgroundColor: colors.primary + '20',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: spacing.sm,
-  },
-  userAvatar: {
-    backgroundColor: colors.info + '20',
-    marginRight: 0,
-    marginLeft: spacing.sm,
+    marginRight: spacing.xs,
   },
   messageBubble: {
-    maxWidth: '75%',
+    maxWidth: '78%',
     padding: spacing.md,
-    borderRadius: borderRadius.lg,
+    borderRadius: 16,
   },
   userBubble: {
-    backgroundColor: colors.info,
-    borderBottomRightRadius: borderRadius.sm,
+    backgroundColor: colors.primary,
+    borderBottomRightRadius: 4,
   },
   assistantBubble: {
     backgroundColor: colors.card,
-    borderBottomLeftRadius: borderRadius.sm,
+    borderBottomLeftRadius: 4,
   },
   messageText: {
-    ...typography.body,
+    fontSize: 14,
     color: colors.textPrimary,
+    lineHeight: 20,
   },
-  userMessageText: {
-    color: colors.textPrimary,
-  },
-  typingIndicator: {
+  typingRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
   },
   typingBubble: {
     backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
-    borderBottomLeftRadius: borderRadius.sm,
+    borderRadius: 16,
+    borderBottomLeftRadius: 4,
     padding: spacing.md,
+    paddingHorizontal: spacing.lg,
   },
-  typingDots: {
-    flexDirection: 'row',
-    gap: 4,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.textMuted,
-  },
-  dot1: {
-    opacity: 0.4,
-  },
-  dot2: {
-    opacity: 0.7,
-  },
-  dot3: {
-    opacity: 1,
-  },
-  quickPromptsBar: {
+  promptsBar: {
+    maxHeight: 50,
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
-  quickPromptsBarContent: {
-    padding: spacing.sm,
-    paddingHorizontal: spacing.md,
-    gap: spacing.sm,
-  },
-  quickPromptPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    backgroundColor: colors.primary + '15',
-    borderWidth: 1,
-    borderColor: colors.primary + '40',
+  promptsBarContent: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: borderRadius.full,
+    gap: spacing.sm,
+  },
+  promptPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
     marginRight: spacing.sm,
   },
-  quickPromptPillText: {
-    ...typography.caption,
+  promptPillText: {
+    fontSize: 12,
     color: colors.textPrimary,
-    fontWeight: '500',
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     gap: spacing.sm,
     borderTopWidth: 1,
     borderTopColor: colors.border,
@@ -491,28 +457,33 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     backgroundColor: colors.card,
-    borderRadius: borderRadius.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     color: colors.textPrimary,
-    ...typography.body,
+    fontSize: 14,
     maxHeight: 100,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   sendButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.card,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   sendButtonActive: {
     backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   poweredBy: {
-    ...typography.small,
+    fontSize: 10,
     color: colors.textMuted,
     textAlign: 'center',
-    paddingBottom: spacing.md,
+    paddingBottom: spacing.sm,
   },
 });
