@@ -27,7 +27,8 @@ const FAB_SIZE = 56;
 const EDGE_MARGIN = 18;
 const TAB_BAR_APPROX_HEIGHT = 78; // used for snapping bounds only
 
-type ScreenName = 'Home' | 'Training' | 'Nutrition' | 'BodyScan' | 'Progress' | 'Coach' | 'Other';
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+ type ScreenName = 'Home' | 'Training' | 'Nutrition' | 'BodyScan' | 'Progress' | 'Coach' | 'Other';
 
 interface Message {
   id: string;
