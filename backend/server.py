@@ -427,6 +427,14 @@ async def navy_formula_scan(request: NavyFormulaRequest, user: User = Depends(re
     fat_mass = weight * (bf_percentage / 100)
     lean_mass = weight - fat_mass
     
+    # Build measurements dict, only include hip if provided
+    measurements = {
+        "waist": request.waist_cm,
+        "neck": request.neck_cm
+    }
+    if request.hip_cm is not None:
+        measurements["hip"] = request.hip_cm
+    
     scan = BodyScan(
         user_id=user.user_id,
         body_fat_percentage=round(bf_percentage, 1),
@@ -434,11 +442,7 @@ async def navy_formula_scan(request: NavyFormulaRequest, user: User = Depends(re
         fat_mass_kg=round(fat_mass, 1),
         confidence=0.85,  # Navy formula is reasonably accurate
         quality_grade="B",
-        measurements={
-            "waist": request.waist_cm,
-            "neck": request.neck_cm,
-            "hip": request.hip_cm
-        },
+        measurements=measurements,
         scan_method="navy"
     )
     
