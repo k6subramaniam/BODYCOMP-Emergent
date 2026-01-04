@@ -476,6 +476,8 @@ const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
     zIndex: 1000,
+    left: 0,
+    top: 0,
   },
   fabInner: {
     width: FAB_SIZE,
