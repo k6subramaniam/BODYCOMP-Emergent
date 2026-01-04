@@ -81,6 +81,16 @@ export interface ChatMessage {
   created_at: string;
 }
 
+export interface SavedPlan {
+  plan_id: string;
+  user_id: string;
+  title: string;
+  plan_type: 'workout' | 'nutrition' | 'recovery' | 'general';
+  content: string;
+  source_message_id?: string;
+  created_at: string;
+}
+
 export interface NutritionSummary {
   date: string;
   totals: {
