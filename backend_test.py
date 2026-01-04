@@ -12,7 +12,7 @@ import sys
 import os
 
 # Test configuration
-BACKEND_URL = "https://bodyanalyze-2.preview.emergentagent.com/api"
+BACKEND_URL = "https://bodyscan-ai-1.preview.emergentagent.com/api"
 SESSION_TOKEN = "test_session_1767559152630"
 USER_ID = "user_test_1767559152630"
 
