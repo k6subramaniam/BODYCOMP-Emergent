@@ -108,22 +108,11 @@ export default function CoachScreen() {
     }
   };
 
-  const handleSavePlan = async (message: ChatMessage) => {
+  const handleSavePlan = async (message: ChatMessage, planType: 'workout' | 'nutrition' | 'recovery' | 'general') => {
     setSavingPlan(message.message_id);
-    
-    // Detect plan type from content
-    let planType: 'workout' | 'nutrition' | 'recovery' | 'general' = 'general';
-    const content = message.content.toLowerCase();
-    if (content.includes('workout') || content.includes('exercise') || content.includes('sets') || content.includes('reps')) {
-      planType = 'workout';
-    } else if (content.includes('nutrition') || content.includes('meal') || content.includes('protein') || content.includes('calories')) {
-      planType = 'nutrition';
-    } else if (content.includes('recovery') || content.includes('sleep') || content.includes('rest')) {
-      planType = 'recovery';
-    }
 
     // Generate title from first line or first 50 chars
-    const firstLine = message.content.split('\n')[0];
+    const firstLine = message.content.split('\n')[0].replace(/[*#]/g, '').trim();
     const title = firstLine.length > 50 ? firstLine.substring(0, 47) + '...' : firstLine;
 
     try {
@@ -134,7 +123,7 @@ export default function CoachScreen() {
         source_message_id: message.message_id,
       });
       await fetchPlans();
-      Alert.alert('Plan Saved', 'The plan has been saved to your collection.');
+      Alert.alert('Plan Saved', `Your ${planType} plan has been saved to your collection.`);
     } catch (error) {
       console.error('Error saving plan:', error);
       Alert.alert('Error', 'Failed to save plan. Please try again.');
