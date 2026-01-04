@@ -251,6 +251,7 @@ export default function CoachScreen() {
     const isUser = message.role === 'user';
     const isAlreadySaved = savedPlans.some(p => p.source_message_id === message.message_id);
     const planCheck = !isUser ? isComprehensivePlan(message.content) : { isPlan: false, type: 'general' as const };
+    const isCopied = copiedMessageId === message.message_id;
     
     return (
       <View key={message.message_id || index} style={styles.messageContainer}>
@@ -265,29 +266,47 @@ export default function CoachScreen() {
           </View>
         </View>
         
-        {/* Save Plan Button - only for comprehensive plans */}
-        {!isUser && planCheck.isPlan && (
+        {/* Action buttons row */}
+        <View style={[styles.messageActions, isUser && styles.messageActionsUser]}>
+          {/* Copy Button */}
           <TouchableOpacity
-            style={[styles.saveButton, isAlreadySaved && styles.saveButtonSaved]}
-            onPress={() => !isAlreadySaved && handleSavePlan(message, planCheck.type)}
-            disabled={isAlreadySaved || savingPlan === message.message_id}
+            style={[styles.actionButton, isCopied && styles.actionButtonActive]}
+            onPress={() => copyToClipboard(message.content, message.message_id)}
           >
-            {savingPlan === message.message_id ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <>
-                <Ionicons 
-                  name={isAlreadySaved ? "checkmark-circle" : "bookmark-outline"} 
-                  size={14} 
-                  color={isAlreadySaved ? colors.success : colors.primary} 
-                />
-                <Text style={[styles.saveButtonText, isAlreadySaved && styles.saveButtonTextSaved]}>
-                  {isAlreadySaved ? 'Saved' : `Save ${planCheck.type.charAt(0).toUpperCase() + planCheck.type.slice(1)} Plan`}
-                </Text>
-              </>
-            )}
+            <Ionicons 
+              name={isCopied ? "checkmark" : "copy-outline"} 
+              size={14} 
+              color={isCopied ? colors.success : colors.textMuted} 
+            />
+            <Text style={[styles.actionButtonText, isCopied && styles.actionButtonTextActive]}>
+              {isCopied ? 'Copied!' : 'Copy'}
+            </Text>
           </TouchableOpacity>
-        )}
+
+          {/* Save Plan Button - only for comprehensive plans */}
+          {!isUser && planCheck.isPlan && (
+            <TouchableOpacity
+              style={[styles.actionButton, isAlreadySaved && styles.actionButtonSaved]}
+              onPress={() => !isAlreadySaved && handleSavePlan(message, planCheck.type)}
+              disabled={isAlreadySaved || savingPlan === message.message_id}
+            >
+              {savingPlan === message.message_id ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <>
+                  <Ionicons 
+                    name={isAlreadySaved ? "checkmark-circle" : "bookmark-outline"} 
+                    size={14} 
+                    color={isAlreadySaved ? colors.success : colors.primary} 
+                  />
+                  <Text style={[styles.actionButtonText, isAlreadySaved ? styles.actionButtonTextSaved : styles.actionButtonTextPrimary]}>
+                    {isAlreadySaved ? 'Saved' : 'Save Plan'}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
     );
   };
