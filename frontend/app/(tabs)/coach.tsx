@@ -189,8 +189,11 @@ export default function CoachScreen() {
                     style={styles.quickPromptCard}
                     onPress={() => handleSend(prompt.prompt)}
                   >
-                    <Ionicons name={prompt.icon as any} size={24} color={colors.primary} />
+                    <View style={styles.promptIconContainer}>
+                      <Ionicons name={prompt.icon as any} size={20} color={colors.primary} />
+                    </View>
                     <Text style={styles.quickPromptText}>{prompt.text}</Text>
+                    <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
                   </TouchableOpacity>
                 ))}
               </View>
