@@ -324,37 +324,58 @@ async def complete_onboarding(update: ProfileUpdate, user: User = Depends(requir
 
 @api_router.post("/body-scan/ai")
 async def ai_body_scan(scan_request: BodyScanRequest, user: User = Depends(require_auth)):
-    """Perform AI body composition analysis"""
+    """Perform AI body composition analysis using P1 Body-analysis prompt"""
     if not GEMINI_API_KEY:
         raise HTTPException(status_code=500, detail="AI service not configured")
     
     try:
-        # Prepare the AI prompt for body composition analysis
-        system_prompt = """You are an expert anthropometry and body composition analyst. Analyze the provided body image and estimate body composition metrics.
+        # P1 Body-analysis (JSON) prompt from specification
+        system_prompt = """You are the Athletic Insights body composition analysis AI. Analyze the provided multi-view body image(s) and user profile data to estimate body composition metrics.
 
-User profile:
-- Age: {age}
+## User Profile:
+- Age: {age} years
 - Sex: {gender}
 - Height: {height_cm} cm
 - Weight: {weight_kg} kg
-- Goal: {goal}
+- Primary Goal: {goal}
+
+## Analysis Instructions:
+1. Analyze visible body composition indicators: muscle definition, fat distribution patterns, waist-to-hip ratio, limb proportions, and overall body shape
+2. Consider the user's demographic profile for age/sex-appropriate estimations
+3. Evaluate image quality factors: lighting, pose alignment, framing, occlusion
+4. Apply conservative estimation when uncertainty is high
+5. Provide actionable recommendations aligned with the user's goal
+
+## Quality Control Grading Criteria:
+- Grade A: Optimal lighting, proper pose, full body visible, minimal occlusion, neutral background
+- Grade B: Good conditions with minor issues (slight angle, partial shadow)
+- Grade C: Acceptable but degraded (poor lighting, partial occlusion, non-ideal pose)
+- Grade D: Significant issues affecting accuracy (reject for clinical use)
 
 Return STRICT JSON only with the following format:
 {{
-  "bodyFatPercentage": number (estimated body fat percentage),
-  "leanMassKg": number (calculated lean mass in kg),
-  "fatMassKg": number (calculated fat mass in kg),
-  "confidence": number (0.0-1.0 confidence score),
-  "qualityGrade": "A" | "B" | "C" | "D" (image quality grade),
-  "measurements": {{
-    "waist": number (estimated waist in cm),
-    "hip": number (estimated hip in cm),
-    "neck": number (estimated neck in cm)
+  "bodyFatPercentage": number (estimated whole-body fat percentage, 1 decimal),
+  "leanMassKg": number (calculated lean mass = weight - fat mass, 1 decimal),
+  "fatMassKg": number (calculated fat mass = weight × BF%, 1 decimal),
+  "confidence": number (0.0-1.0, model confidence based on image quality and estimation certainty),
+  "qualityGrade": "A" | "B" | "C" | "D" (QC grade based on criteria above),
+  "qualityFactors": {{
+    "lighting": number (0-1 score),
+    "pose": number (0-1 score),
+    "framing": number (0-1 score),
+    "occlusion": number (0-1, higher = less occlusion)
   }},
-  "recommendations": [string] (3-5 brief, actionable recommendations)
+  "measurements": {{
+    "waist": number (estimated waist circumference in cm),
+    "hip": number (estimated hip circumference in cm),
+    "neck": number (estimated neck circumference in cm),
+    "waistToHipRatio": number (calculated WHR)
+  }},
+  "visualCues": string (brief description of visible indicators used for estimation),
+  "recommendations": [string] (3-5 brief, actionable recommendations for the user's goal)
 }}
 
-Important: Base your analysis on visible body composition indicators like muscle definition, fat distribution, waist-to-hip ratio appearance, and overall body shape. Be conservative with estimates and reflect uncertainty in the confidence score."""
+IMPORTANT: This is a wellness estimation tool, not a medical device. Base analysis on visible anthropometric cues only. Do not make medical claims."""
 
         formatted_prompt = system_prompt.format(
             age=user.age or "unknown",
