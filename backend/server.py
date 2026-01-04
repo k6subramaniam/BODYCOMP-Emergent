@@ -171,6 +171,12 @@ class WorkoutUpdate(BaseModel):
 class ChatRequest(BaseModel):
     message: str
 
+class SavePlanRequest(BaseModel):
+    title: str
+    plan_type: str  # "workout", "nutrition", "recovery", "general"
+    content: str
+    source_message_id: Optional[str] = None
+
 class SessionDataResponse(BaseModel):
     id: str
     email: str
