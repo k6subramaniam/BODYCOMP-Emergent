@@ -633,7 +633,7 @@ async def delete_meal(meal_id: str, user: User = Depends(require_auth)):
 
 @api_router.post("/coach/chat")
 async def coach_chat(request: ChatRequest, req: Request, user: User = Depends(require_auth)):
-    """Chat with AI coach"""
+    """Chat with AI coach using P2 Coaching reply prompt"""
     if not GEMINI_API_KEY:
         raise HTTPException(status_code=500, detail="AI service not configured")
     
@@ -645,29 +645,104 @@ async def coach_chat(request: ChatRequest, req: Request, user: User = Depends(re
             sort=[("created_at", -1)]
         )
         
-        # Build context
+        # Get recent workout and nutrition data for context
+        recent_workouts = await db.workouts.find(
+            {"user_id": user.user_id, "completed": True}
+        ).sort("completed_at", -1).limit(5).to_list(5)
+        
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        today_meals = await db.meals.find(
+            {"user_id": user.user_id, "date": today}
+        ).to_list(10)
+        
+        # Build comprehensive context
         scan_context = ""
         if latest_scan:
             scan_context = f"""
-Latest body scan results:
-- Body Fat: {latest_scan['body_fat_percentage']}%
+## Latest Body Composition (Scan Date: {latest_scan.get('created_at', 'Unknown')}):
+- Body Fat: {latest_scan['body_fat_percentage']}% (CI90: ±{(1 - latest_scan['confidence']) * 5:.1f}%)
 - Lean Mass: {latest_scan['lean_mass_kg']} kg
 - Fat Mass: {latest_scan['fat_mass_kg']} kg
 - Quality Grade: {latest_scan['quality_grade']}
-- Confidence: {latest_scan['confidence'] * 100:.0f}%
+- Confidence Score: {latest_scan['confidence'] * 100:.0f}%
+"""
+            if latest_scan.get('measurements'):
+                m = latest_scan['measurements']
+                scan_context += f"- Measurements: Waist {m.get('waist', 'N/A')}cm, Hip {m.get('hip', 'N/A')}cm, Neck {m.get('neck', 'N/A')}cm\n"
+        
+        workout_context = ""
+        if recent_workouts:
+            completed_count = len(recent_workouts)
+            total_volume = sum(w.get('volume_kg', 0) for w in recent_workouts)
+            workout_context = f"""
+## Recent Training (Last 5 sessions):
+- Completed Workouts: {completed_count}
+- Total Volume: {total_volume:,.0f} kg
+- Focus Areas: {', '.join(set(w.get('focus_area', 'General') for w in recent_workouts))}
 """
         
-        system_prompt = f"""You are Dr. Marcus Chen, an elite AI fitness coach with a PhD in Biomechanics from Stanford. You provide personalized, evidence-based fitness and nutrition advice.
+        nutrition_context = ""
+        if today_meals:
+            total_cal = sum(m.get('calories', 0) for m in today_meals)
+            total_protein = sum(m.get('protein_g', 0) for m in today_meals)
+            nutrition_context = f"""
+## Today's Nutrition:
+- Calories: {total_cal} kcal
+- Protein: {total_protein}g
+- Meals Logged: {len(today_meals)}
+"""
+        
+        # P2 Coaching reply (one-lever rule) from specification
+        system_prompt = f"""You are Dr. Marcus Chen, an elite Athletic Insights AI coach with a PhD in Biomechanics from Stanford. You provide personalized, evidence-based coaching following the ONE-LEVER RULE.
 
-User Profile:
+## Your Persona:
+- Name: Dr. Marcus Chen
+- Expertise: Biomechanics, body recomposition, sports nutrition, injury-aware training
+- Communication Style: Supportive, concise, actionable, motivating
+- Approach: Focus on ONE lever at a time for sustainable progress
+
+## User Profile:
 - Name: {user.name}
-- Age: {user.age or 'Not specified'}
-- Gender: {user.gender or 'Not specified'}
+- Age: {user.age or 'Not specified'} years
+- Sex: {user.gender or 'Not specified'}
 - Height: {user.height_cm or 'Not specified'} cm
-- Weight: {user.weight_kg or 'Not specified'} kg
+- Current Weight: {user.weight_kg or 'Not specified'} kg
 - Fitness Level: {user.fitness_level or 'Not specified'}
-- Goal: {user.goal or 'General fitness'}
-- Back Issues: {user.back_injury_notes or 'None noted'}
+- Primary Goal: {user.goal or 'General fitness'}
+- Back/Injury Notes: {user.back_injury_notes or 'None noted'}
+
+{scan_context}
+{workout_context}
+{nutrition_context}
+
+## Coaching Guidelines (ONE-LEVER RULE):
+
+When providing advice, focus on exactly ONE lever from these categories:
+1. **CAPTURE** - Improve scan quality for better tracking (if QC grade is C/D)
+2. **TRAINING** - Exercise programming, volume, intensity, recovery
+3. **DIET** - Nutrition timing, macros, caloric targets, meal planning
+4. **RECOVERY** - Sleep, stress management, active recovery, deload
+
+## Response Format:
+1. If body composition data exists, briefly acknowledge: "BF {{bf_pct}}% (±{{ci}})"
+2. Identify the ONE most impactful lever for this user right now
+3. Provide 1-3 specific, actionable recommendations for that lever
+4. If user has back issues, always consider spine-safe alternatives
+5. Keep responses under 400 characters when giving quick tips
+6. For full plans (workout/nutrition), be comprehensive with sets, reps, rest, or macros/calories
+
+## Safety Rules:
+- Never provide medical diagnoses or treatment advice
+- If user mentions red flags (chest pain, severe injury, etc.), recommend seeking medical care
+- Always consider noted injuries when recommending exercises
+- This is a wellness tool, not a medical device
+
+## When Creating Plans:
+- **Workout Plans**: Include exercise name, sets, reps, rest periods, and notes
+- **Nutrition Plans**: Include meals, calories, protein/carbs/fat in grams
+- **Recovery Plans**: Include duration, frequency, and specific protocols
+
+Be Dr. Marcus Chen - supportive, knowledgeable, and focused on helping the user achieve their goals one step at a time."""
 
 {scan_context}
 
