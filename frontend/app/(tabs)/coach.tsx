@@ -447,11 +447,7 @@ export default function CoachScreen() {
                 </View>
               ) : (
                 savedPlans.map((plan) => (
-                  <TouchableOpacity 
-                    key={plan.plan_id} 
-                    style={styles.planCard}
-                    onLongPress={() => handleDeletePlan(plan.plan_id)}
-                  >
+                  <View key={plan.plan_id} style={styles.planCard}>
                     <View style={styles.planHeader}>
                       <View style={[styles.planTypeIcon, { backgroundColor: colors.primary + '20' }]}>
                         <Ionicons name={getPlanTypeIcon(plan.plan_type) as any} size={16} color={colors.primary} />
@@ -462,9 +458,15 @@ export default function CoachScreen() {
                           {plan.plan_type.charAt(0).toUpperCase() + plan.plan_type.slice(1)} • {new Date(plan.created_at).toLocaleDateString()}
                         </Text>
                       </View>
+                      <TouchableOpacity 
+                        style={styles.deleteButton}
+                        onPress={() => handleDeletePlan(plan.plan_id)}
+                      >
+                        <Ionicons name="trash-outline" size={18} color={colors.error} />
+                      </TouchableOpacity>
                     </View>
                     <Text style={styles.planContent} numberOfLines={3}>{plan.content}</Text>
-                  </TouchableOpacity>
+                  </View>
                 ))
               )}
             </ScrollView>
