@@ -135,8 +135,8 @@ export default function HomeScreen() {
 
         {/* Today's Workout */}
         {todayWorkout && (
-          <TouchableOpacity onPress={() => router.push('/(tabs)/workouts')}>
-            <Card style={styles.workoutCard}>
+          <Card style={styles.workoutCard}>
+            <TouchableOpacity onPress={() => router.push('/(tabs)/workouts')}>
               <View style={styles.workoutHeader}>
                 <Ionicons name="barbell" size={24} color={colors.primary} />
                 <View style={styles.workoutInfo}>
@@ -144,12 +144,12 @@ export default function HomeScreen() {
                   <Text style={styles.workoutFocus}>{todayWorkout.focus_area}</Text>
                 </View>
               </View>
-              <TouchableOpacity style={styles.startButton}>
-                <Text style={styles.startButtonText}>Start Workout</Text>
-                <Ionicons name="arrow-forward" size={16} color={colors.textPrimary} />
-              </TouchableOpacity>
-            </Card>
-          </TouchableOpacity>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.startButton} onPress={() => router.push('/(tabs)/workouts')}>
+              <Text style={styles.startButtonText}>Start Workout</Text>
+              <Ionicons name="arrow-forward" size={16} color={colors.textPrimary} />
+            </TouchableOpacity>
+          </Card>
         )}
 
         {/* AI Coach Quick Access */}
