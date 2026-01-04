@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { coachApi, plansApi } from '../../src/services/api';
 import { colors, spacing, borderRadius, typography } from '../../src/constants/theme';
 import { ChatMessage, SavedPlan } from '../../src/types';
